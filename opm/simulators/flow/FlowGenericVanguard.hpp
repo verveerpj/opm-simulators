@@ -55,6 +55,7 @@ struct EdgeWeightsMethod  { static constexpr auto value = "transmissibility"; };
 struct EnableDryRun { static constexpr auto value = "auto"; };
 struct EnableEclOutput { static constexpr auto value = true; };
 struct EnableOpmRstFile { static constexpr bool value = false; };
+struct ExportTrajectoryWells { static constexpr bool value = false; };
 struct ExternalPartition { static constexpr auto* value = ""; };
 
 template<class Scalar>

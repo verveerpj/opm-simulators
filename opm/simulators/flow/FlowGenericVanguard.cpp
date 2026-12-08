@@ -480,6 +480,10 @@ void FlowGenericVanguard::registerParameters_()
     Parameters::Register<Parameters::EnableOpmRstFile>
         ("Include OPM-specific keywords in the ECL restart file to "
          "enable restart of OPM simulators from these files");
+    Parameters::Register<Parameters::ExportTrajectoryWells>
+        ("Write WELSPECS, COMPDAT, WELSEGS and COMPSEGS keywords that define the "
+         "wells given by WELTRAJ and COMPTRAJ to <CASE>_TRAJECTORY_WELLS.INC in the "
+         "output directory. Use --enable-dry-run=true to skip the simulation");
     Parameters::Register<Parameters::IgnoreKeywords>
         ("List of Eclipse keywords which should be ignored. As a ':' separated string.");
     Parameters::Register<Parameters::ParsingStrictness>

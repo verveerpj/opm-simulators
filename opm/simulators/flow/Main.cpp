@@ -23,9 +23,14 @@
 #include <config.h>
 #include <opm/simulators/flow/Main.hpp>
 
+#include <opm/common/OpmLog/OpmLog.hpp>
+
+#include <opm/input/eclipse/EclipseState/IOConfig/IOConfig.hpp>
 #include <opm/input/eclipse/Python/Python.hpp>
 #include <opm/input/eclipse/Schedule/Action/State.hpp>
+#include <opm/input/eclipse/Schedule/Schedule.hpp>
 #include <opm/input/eclipse/Schedule/UDQ/UDQState.hpp>
+#include <opm/input/eclipse/Schedule/WellTraj/TrajectoryWellExport.hpp>
 
 #include <opm/simulators/flow/Banners.hpp>
 #include <opm/simulators/utils/readDeck.hpp>
@@ -48,12 +53,65 @@
 #include <omp.h>
 #endif
 
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 // NOTE: There is no C++ header replacement for these C posix headers (as of C++17)
 #include <fcntl.h>  // for open()
 #include <unistd.h> // for dup2(), close()
 
 #include <iostream>
+#include <stdexcept>
+#include <string>
+
+#include <fmt/format.h>
+
+namespace {
+
+/// Write the keywords that define the run's trajectory wells without the
+/// WELTRAJ and COMPTRAJ keywords to <CASE>_TRAJECTORY_WELLS.INC in the
+/// output directory.  Only the I/O rank writes, but all ranks fail if it
+/// cannot.
+void writeTrajectoryWellFile(Opm::Parallel::Communication comm,
+                             const Opm::EclipseState&     eclipseState,
+                             const Opm::Schedule&         schedule,
+                             const std::string&           outputDir)
+{
+    auto error = std::string{};
+
+    if (comm.rank() == 0) {
+        const auto& ioConfig = eclipseState.getIOConfig();
+        const auto path = std::filesystem::path {
+            outputDir.empty() ? ioConfig.getOutputDir() : outputDir
+        } / (ioConfig.getBaseName() + "_TRAJECTORY_WELLS.INC");
+
+        auto os = std::ofstream { path };
+        if (os) {
+            const auto reportSteps = Opm::exportTrajectoryWells(schedule, os);
+            os.close();
+
+            if (os) {
+                Opm::OpmLog::info(fmt::format("Wrote trajectory wells of {} report step(s) to {}",
+                                              reportSteps, path.generic_string()));
+            }
+        }
+
+        if (! os) {
+            error = fmt::format("Could not write trajectory wells to {}", path.generic_string());
+        }
+    }
+
+    auto failed = static_cast<int>(! error.empty());
+    comm.broadcast(&failed, 1, 0);
+
+    if (failed != 0) {
+        throw std::runtime_error {
+            error.empty() ? std::string { "Could not write trajectory wells" } : error
+        };
+    }
+}
+
+} // Anonymous namespace
 
 namespace Opm {
 
@@ -371,6 +429,11 @@ void Main::readDeck(const std::string& deckFilename,
                   slaveMode);
 
     verifyValidCellGeometry(FlowGenericVanguard::comm(), *this->eclipseState_);
+
+    if (Parameters::Get<Parameters::ExportTrajectoryWells>()) {
+        writeTrajectoryWellFile(FlowGenericVanguard::comm(), *this->eclipseState_,
+                                *this->schedule_, outputDir);
+    }
 
     outputFiles_ = (omode != FileOutputMode::OUTPUT_NONE);
 }
